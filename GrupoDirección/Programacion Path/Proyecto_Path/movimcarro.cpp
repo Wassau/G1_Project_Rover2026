@@ -14,7 +14,7 @@ MovimCarro::~MovimCarro()            // al cerrar el programa, los motores se pa
 }
 bool MovimCarro::InitializeFromXml(const QString &xmlText)
 {
-    QString portName="COM3"; // Linux/Raspberry: "/dev/ttyUSB0" o "/dev/ttyS0"
+    QString portName="COM4"; // Linux/Raspberry: "/dev/ttyUSB0" o "/dev/ttyS0"
      int baudRate= 9600;
 
     float L = 330.0;

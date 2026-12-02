@@ -60,6 +60,7 @@ void MotorNanotec::Stop()
 
 bool MotorNanotec::ProcessReply(const QByteArray &reply, qint32 &value)
 {
+
     if (reply.size() != 9)
         return false;
 
@@ -94,9 +95,9 @@ void MotorNanotec::RequestSpeedUpdate()
 
 void MotorNanotec::OnReplyReceived(QByteArray reply)
 {
-    // Si no es para mi dirección (el byte 1 es la dirección), lo ignoro
+    // Si no es para mi dirección (el byte 0 es la dirección), lo ignoro
     if (static_cast<quint8>(reply[1]) != moduleAddress) return;
-
+    last_Reply = reply;
     qint32 valor = 0;
     if (ProcessReply(reply, valor)) {
         conectado = true;

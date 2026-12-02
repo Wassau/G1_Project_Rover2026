@@ -1,89 +1,93 @@
 #include <QCoreApplication>
 #include <QDebug>
-#include <QThread>
+#include <QEventLoop>
+#include <QTimer>
 #include <QSerialPortInfo>
 #include "motorcontroller.h"
 #include "motornanotec.h"
+
+// Espera ms milisegundos SIN bloquear el bucle de eventos de Qt
+// (necesario para que readyRead y las señales/slots se procesen).
+static void wait(int ms)
+{
+    QEventLoop loop;
+    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    loop.exec();
+}
 
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
 
-    qInfo() << "=== PRUEBA DE 2 MOTORES ===";
+    const QString PORT   = "COM4";   // el puerto USB que aparece en tu lista
+    const float   SPEED  = 300.0f;   // mm/s (sube a 300 cuando todo vaya bien)
 
-    // 1. Listar puertos
-    for (const QSerialPortInfo &info : QSerialPortInfo::availablePorts()) {
+    qInfo() << "=== PRUEBA DE 1 MOTOR ===";
+    for (const QSerialPortInfo &info : QSerialPortInfo::availablePorts())
         qInfo() << " ->" << info.portName() << "|" << info.description();
-    }
 
-    // 2. Configurar el puerto
     MotorController controller;
-    if (!controller.Init("COM3", 9600)) {
-        qInfo() << "ERROR: No se pudo abrir el puerto.";
+    if (!controller.Init(PORT, 9600)) {
+        qInfo() << "ERROR: no se pudo abrir" << PORT;
         return 1;
     }
 
-    // 3. Inicializar ambos motores (Izquierdo = 1, Derecho = 2)
-    MotorNanotec motorLeft, motorRight;
-    motorLeft.Initialize(56.0, 20.0, 1, &controller);
-    motorRight.Initialize(56.0, 20.0, 2, &controller);
+    MotorNanotec motor;
+    motor.Initialize(56.0f, 20.0f, 1, &controller);
 
-    qInfo() << "Activando drivers...";
-    motorLeft.EnableDriver();
-    motorRight.EnableDriver();
-    QThread::msleep(100);
-    QCoreApplication::processEvents();
+    // 1. Activar driver y comprobar conexion
+    qInfo() << "Activando driver...";
+    motor.EnableDriver();
+    wait(200);
 
-    // 4. Comprobar conexión de ambos
     qInfo() << "Comprobando conexion...";
-    motorLeft.RequestSpeedUpdate();
-    motorRight.RequestSpeedUpdate();
-    QThread::msleep(200);
-    QCoreApplication::processEvents();
+    motor.RequestSpeedUpdate();
+    wait(300);
 
-    qInfo() << "  Motor 1 (Izq):" << (motorLeft.EstaConectado() ? "ONLINE" : "OFFLINE");
-    qInfo() << "  Motor 2 (Der):" << (motorRight.EstaConectado() ? "ONLINE" : "OFFLINE");
+    qDebug() << "Respuesta del motor:" << motor.GetLastReply().toHex(' ');
 
-    if (!motorLeft.EstaConectado() || !motorRight.EstaConectado()) {
-        qInfo() << "ERROR: Falla la comunicacion con uno o ambos motores.";
-        return 1;
+    qInfo() << "  Conectado:" << (motor.EstaConectado() ? "SI" : "NO");
+
+    // 2. Adelante
+    qInfo() << "Adelante a" << SPEED << "mm/s";
+    motor.SetSpeed(SPEED);
+    for (int i = 0; i < 6; i++) {
+        wait(500);
+        motor.RequestSpeedUpdate();
+        wait(200);
+         qDebug() << "Respuesta del motor:" << motor.GetLastReply().toHex(' ');
+        // tiempo para que llegue la respuesta
+        qInfo() << "  Velocidad real:" << motor.GetCurrentSpeed() << "mm/s"
+                << "| conectado:" << motor.EstaConectado();
     }
 
-    // 5. Mover ambos hacia adelante (Mismo sentido de giro en el bus)
-    // Nota: Como no están montados en el chasis, les enviamos el mismo comando.
-    qInfo() << "Moviendo ambos motores (30 mm/s)...";
-    motorLeft.SetSpeed(30.0f);
-    motorRight.SetSpeed(30.0f);
+    // 3. Parar (esperamos para que la orden salga por el puerto)
+    qInfo() << "Parando...";
+    motor.Stop();
+    wait(500);
 
-    for (int i = 0; i < 4; i++) {
-        QThread::msleep(500);
-        QCoreApplication::processEvents();
+    // 4. Atras
+    qInfo() << "Atras a" << SPEED << "mm/s";
+    motor.SetSpeed(-SPEED);
+    wait(2000);
+    motor.RequestSpeedUpdate();
+    wait(200);
+    qInfo() << "  Velocidad real:" << motor.GetCurrentSpeed() << "mm/s";
 
-        motorLeft.RequestSpeedUpdate();
-        motorRight.RequestSpeedUpdate();
-        QThread::msleep(50);
-        QCoreApplication::processEvents();
+    // 5. Parar y salir (la espera final asegura que el MST se envia)
+    motor.Stop();
+    wait(500);
 
-        qInfo() << "  V_Real_Izq:" << motorLeft.GetCurrentSpeed()
-                << "| V_Real_Der:" << motorRight.GetCurrentSpeed();
+    qInfo() << "  respuesta al Stop:" << motor.GetLastReply().toHex(' ');
+
+    for (int i = 0; i < 3; i++) {
+        wait(500);
+        motor.RequestSpeedUpdate();              // preguntamos la velocidad real
+        wait(200);
+        qInfo() <<"velocidad real:"
+                << motor.GetCurrentSpeed() << "mm/s";
     }
 
-    // 6. Parar ambos
-    qInfo() << "Parando ambos...";
-    motorLeft.Stop();
-    motorRight.Stop();
-    QThread::msleep(1000);
-    QCoreApplication::processEvents();
-
-    // 7. Mover hacia atrás (Opcional, para probar valores negativos)
-    qInfo() << "Moviendo ambos hacia atras (20 mm/s)...";
-    motorLeft.SetSpeed(-20.0f);
-    motorRight.SetSpeed(-20.0f);
-    QThread::msleep(2000);
-    QCoreApplication::processEvents();
-
-    motorLeft.Stop();
-    motorRight.Stop();
 
     qInfo() << "=== FIN DE LA PRUEBA ===";
     return 0;

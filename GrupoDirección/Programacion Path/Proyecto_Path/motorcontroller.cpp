@@ -16,6 +16,7 @@ bool MotorController::Init(const QString &portName, int baud)
     port.setFlowControl(QSerialPort::NoFlowControl);
     if (port.open(QIODevice::ReadWrite)) {
         QObject::connect(&port, SIGNAL(readyRead()), this, SLOT(OnReadyRead()));
+        port.setDataTerminalReady(true);
         return true;
     }
     return false;
