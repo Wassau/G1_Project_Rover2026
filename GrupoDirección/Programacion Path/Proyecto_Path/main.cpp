@@ -19,7 +19,7 @@ int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
 
-    const QString PORT   = "COM4";   // el puerto USB que aparece en tu lista
+    const QString PORT   = "COM4";   // el puerto USB que aparece en lu lista
     const float   SPEED  = 300.0f;   // mm/s (sube a 300 cuando todo vaya bien)
 
     qInfo() << "=== PRUEBA DE 1 MOTOR ===";
